@@ -178,7 +178,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       </div>
       <div class="strip" id="strip"></div>
       <p class="hint">Drag images onto the canvas or paste them (⌘V). They are processed at full resolution in your browser; nothing is uploaded to any server.</p>
-      <input type="file" id="file" accept="image/*" multiple hidden>
+      <input type="file" id="file" accept="image/*,.heic,.heif" multiple hidden>
       <input type="file" id="dir" webkitdirectory multiple hidden>
     </section>
   </div>
@@ -197,7 +197,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <h2>Photos <span id="m_count"></span></h2>
 <div id="m_photos"></div>
 <div id="m_empty" class="empty" hidden>No photos yet. Add up to 50.</div>
-<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><label class="file" id="m_addwrap"><span>Add photos</span><input type="file" id="m_add" accept="image/*" multiple></label></div>
+<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><label class="file" id="m_addwrap"><span>Add photos</span><input type="file" id="m_add" accept="image/*,.heic,.heif" multiple></label></div>
 <p class="hint" id="m_msg" role="status"></p>
 <p class="hint" id="m_savewarn" hidden>These photos exceed browser storage limits. They remain available while this page is open.</p>
 </section>
@@ -252,12 +252,14 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <p class="hint">Use Preview on an item to inspect it. PNG exports that item; GIF exports the complete loop at 1920 px wide by default. Transparent GIFs have hard transparency edges; PNG preserves smooth transparency. Everything is processed in your browser.</p><div class="status" id="dm_status" role="status"></div>
 </section></div></div>
 
+<script src="image-loader.js"></script>
 <script src="blur.js"></script>
 <script src="photo-treatment.js"></script>
 <script>
 const DEFAULTS={noise:5,black:18,white:255,gamma:1.04,c1:"#495A99",c2:"#F0ECDD"};
 const BUILTIN=[
   {name:"Birmingham",c1:"#495A99",c2:"#F0ECDD"},
+  {name:"Memphis",c1:"#00698B",c2:"#F0ECDD"},
   {name:"Ink",c1:"#1E2233",c2:"#EDEBE4"},
   {name:"Dayton",c1:"#2F5A47",c2:"#EEF0E2"},
   {name:"Brick",c1:"#8A3B2E",c2:"#F5E9DC"},
@@ -343,6 +345,7 @@ function schedule(){if(!pending){pending=true;requestAnimationFrame(render);}}
 // ---- Image loading ----
 function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src;});}
 async function addImage(file,name){
+  file=await ImageLoader.prepare(file);
   const bmp=await createImageBitmap(file);
   const w=bmp.width,h=bmp.height;
   const t=document.createElement("canvas"),s=Math.min(1,180/Math.max(w,h));t.width=Math.max(1,Math.round(w*s));t.height=Math.max(1,Math.round(h*s));
@@ -351,16 +354,16 @@ async function addImage(file,name){
 }
 let loading=false;
 async function addFiles(files){
-  const list=[...files].filter(f=>f.type.startsWith("image/")||/\.(jpe?g|png|webp|gif|bmp|avif|heic)$/i.test(f.name));
+  const list=[...files].filter(f=>ImageLoader.accepts(f));
   if(!list.length||loading)return;
-  loading=true;const first=images.length;let k=0,failed=0;
+  loading=true;const first=images.length;let k=0;const failed=[];
   for(const f of list){
     k++;setStatus(`Loading ${k} of ${list.length}…`);
-    try{await addImage(f,f.name.replace(/\.[^.]+$/,""));}catch(e){failed++;setStatus(`Couldn’t open “${f.name}”. Try a JPG or PNG.`);}
+    try{await addImage(f,f.name.replace(/\.[^.]+$/,""));}catch(e){failed.push(f.name);console.warn("Could not load image",f.name,e);}
     if(k===1||k%10===0||k===list.length){if(cur<first)cur=Math.min(first,images.length-1);refreshStrip();schedule();}
   }
   loading=false;
-  if(!failed)setStatus(list.length>1?`${list.length} images loaded.`:"");
+  setStatus(failed.length ? `${list.length-failed.length} images loaded. Could not open: ${failed.join(", ")}.` : (list.length>1?`${list.length} images loaded.`:""));
 }
 function refreshStrip(){
   const s=$("strip");s.innerHTML="";

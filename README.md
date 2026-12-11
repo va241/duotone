@@ -4,6 +4,10 @@ Herramientas de imagen de Public: Duotone, Photo Treatment, Backgrounds, Masks y
 
 Abre `index.html` en un navegador para usarla. Las fuentes y JSZip se cargan desde servicios externos.
 
+Las cargas individuales, carpetas, arrastrar/pegar y Masks admiten `.heic` y `.heif`, también en mayúsculas. Se convierten localmente a PNG antes del tratamiento, sin compresión JPEG intermedia ni modificación del original. Duotone, Photo Treatment y Backgrounds conservan la resolución completa; Masks mantiene su límite de 1400 px. Mantén `image-loader.js` y la carpeta `vendor` junto a `index.html`. El decodificador se carga solo al abrir una foto HEIC/HEIF y no requiere conexión.
+
+Decodificador: [heic-to 1.6.7](https://github.com/hoppergee/heic-to), distribuido sin modificaciones en `vendor/heic-to-1.6.7.js`, con su licencia en `vendor/heic-to-LICENSE`.
+
 ## Fondos
 
 Selecciona **Backgrounds** para procesar las imágenes con desenfoque **Gaussian** o **Motion**. Ajusta la intensidad y, en movimiento, el ángulo. Activa **Apply duotone palette** para combinar el fondo con la paleta y los controles de tratamiento existentes.
