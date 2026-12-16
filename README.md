@@ -1,12 +1,23 @@
 # Design Tools x Public Design UNIT
 
-Herramientas de imagen de Public: Duotone, Photo Treatment, Backgrounds, Masks y Data Motion.
+Herramientas de Public para imagen, animación y PDF.
 
 Abre `index.html` en un navegador para usarla. Las fuentes y JSZip se cargan desde servicios externos.
 
 Las cargas individuales, carpetas, arrastrar/pegar y Masks admiten `.heic` y `.heif`, también en mayúsculas. Se convierten localmente a PNG antes del tratamiento, sin compresión JPEG intermedia ni modificación del original. Duotone, Photo Treatment y Backgrounds conservan la resolución completa; Masks mantiene su límite de 1400 px. Mantén `image-loader.js` y la carpeta `vendor` junto a `index.html`. El decodificador se carga solo al abrir una foto HEIC/HEIF y no requiere conexión.
 
 Decodificador: [heic-to 1.6.7](https://github.com/hoppergee/heic-to), distribuido sin modificaciones en `vendor/heic-to-1.6.7.js`, con su licencia en `vendor/heic-to-LICENSE`.
+
+## PDF Spreads
+
+Abre **PDF Spreads**, carga un PDF de páginas verticales individuales en orden de lectura y elige el destino. Revisa el esquema numerado antes de pulsar **Export PDF**. Se conservan las dimensiones visibles de cada página, sea carta, media carta u otro formato.
+
+- **Digital** requiere una cantidad par de páginas. La portada y la contraportada van solas y las interiores se agrupan de dos en dos (2–3, 4–5…). Si las alturas varían, las páginas se alinean arriba.
+- **Print booklet** requiere un múltiplo de cuatro y páginas del mismo tamaño. Ordena las caras para doblar al centro. Para ocho páginas, genera 8–1, 2–7, 6–3 y 4–5. Imprime a tamaño real en papel que admita la doble página, a doble cara y sin volver a activar la opción de folleto. Para hojas apaisadas, gira por el borde corto. Haz una prueba antes de imprimir todo el tiraje.
+
+El total incluye ambas cubiertas. Si faltan páginas, agrégalas al original antes de la contraportada. La herramienta no añade blancos ni marcas de corte. Usa un PDF sin contraseña y aplana los formularios y comentarios que deban verse. Los enlaces interactivos se pierden.
+
+La conversión es local. Mantén `spreads.js`, `spreads.css` y `vendor/pdf-lib-1.17.1.min.js` junto al proyecto. Licencia de pdf-lib en `vendor/pdf-lib-LICENSE`.
 
 ## Fondos
 

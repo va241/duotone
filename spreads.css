@@ -1,0 +1,17 @@
+#spreadWorkspace .panel{min-width:0;grid-template-columns:minmax(0,1fr)}
+#spreadWorkspace .hint b{color:var(--fg)}
+#spName,#spStatus{overflow-wrap:anywhere}
+#spStatus:empty{display:none}
+#spStatus.error{color:var(--fg);border-left:3px solid #db8732;padding-left:10px}
+#spDrop{min-height:480px;grid-template-columns:minmax(0,1fr)}
+#spLayout{width:100%;align-self:start;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:26px 14px;padding:12px 0}
+#spLayout figure{margin:0;text-align:center}
+#spLayout figcaption{margin-top:9px}
+#spExample,.sp-sheet{display:flex;justify-content:center;align-items:center}
+#spExample{gap:12px;margin-bottom:12px}
+.sp-sheet{height:100px}
+#spExample .sp-sheet{height:50px}
+.sp-sheet i{height:100%;width:auto;max-width:50%;aspect-ratio:var(--ratio,.74);background:var(--panel);color:var(--accent);font:500 16px var(--mono);display:grid;place-items:center;box-shadow:0 2px 5px #0001}
+.sp-sheet i+i{border-left:1px solid var(--line)}
+.sp-sheet i.cover{background:var(--accent);color:var(--accent-fg)}
+@media(max-width:860px){#spDrop{min-height:270px}#spLayout{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}.sp-sheet{height:74px}}

@@ -86,7 +86,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <div class="wrap">
   <header>
     <h1>Design Tools <span>x Public Design UNIT</span></h1>
-    <p class="sub">Duotones, natural photo treatments, atmospheric backgrounds and animated graphics.</p>
+    <p class="sub">Duotones, natural photo treatments, backgrounds, animated graphics and PDF spreads.</p>
   </header>
 
       <nav class="tool-nav" aria-label="Design tools">
@@ -97,6 +97,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
           <button id="modeBackground" aria-pressed="false">Backgrounds</button>
           <button id="modeData" aria-pressed="false">Data Motion</button>
           <button id="modeMask" aria-pressed="false">Masks</button>
+          <button id="modeSpreads" aria-pressed="false">PDF Spreads</button>
         </div>
       </nav>
   <div class="main" id="imageWorkspace">
@@ -252,6 +253,49 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <p class="hint">Use Preview on an item to inspect it. PNG exports that item; GIF exports the complete loop at 1920 px wide by default. Transparent GIFs have hard transparency edges; PNG preserves smooth transparency. Everything is processed in your browser.</p><div class="status" id="dm_status" role="status"></div>
 </section></div></div>
 
+<link rel="stylesheet" href="spreads.css">
+<div class="main" id="spreadWorkspace" hidden>
+  <aside class="panel" aria-label="PDF settings">
+    <div class="group">
+      <div class="label">Source PDF <button class="linkbtn" id="spClear" hidden>Clear</button></div>
+      <input id="spFile" type="file" accept="application/pdf,.pdf" hidden>
+      <button class="btn" id="spPick">Choose PDF</button>
+      <strong id="spName" hidden></strong>
+      <div class="hint">Use single portrait pages in reading order, including both covers. Any page size works.</div>
+    </div>
+    <div class="group">
+      <div class="label">Page order</div>
+      <div class="seg" role="group" aria-label="Page order">
+        <button id="spDigital" aria-pressed="true">Digital</button>
+        <button id="spPrint" aria-pressed="false">Print booklet</button>
+      </div>
+      <div id="spTip" class="hint"></div>
+    </div>
+    <div class="group">
+      <div class="label">Before you export</div>
+      <div class="hint"><b>Digital</b> · Use an even page count.</div>
+      <div class="hint"><b>Print</b> · Use a multiple of 4. Each folded sheet holds four pages. Keep all pages the same size.</div>
+      <div class="hint">Add any blank pages before the back cover. Flatten forms and comments first. Interactive links won’t carry over.</div>
+    </div>
+    <div class="actions">
+      <div class="status" role="status" id="spStatus"></div>
+      <button class="btn primary" id="spExport" disabled>Export PDF</button>
+    </div>
+  </aside>
+  <section class="stage" aria-label="Spread layout">
+    <div class="toolbar"><div class="label">Page layout</div><div class="meta" id="spSummary"></div></div>
+    <div class="canvasbox" id="spDrop">
+      <button class="empty" id="spEmpty">
+        <span id="spExample" aria-hidden="true"></span>
+        <strong>Drop a PDF or click to browse</strong>
+        <span>Processed locally in your browser</span>
+      </button>
+      <div id="spLayout" hidden></div>
+    </div>
+  </section>
+</div>
+<script src="vendor/pdf-lib-1.17.1.min.js"></script>
+<script src="spreads.js"></script>
 <script src="image-loader.js"></script>
 <script src="blur.js"></script>
 <script src="photo-treatment.js"></script>
@@ -385,9 +429,11 @@ function refreshStrip(){
 function syncUI(){
   const bg=toolMode==="backgrounds", mask=toolMode==="masks", data=toolMode==="data", photo=toolMode==="photo";
   $("dataWorkspace").hidden=!data;$("modeData").setAttribute("aria-pressed",data);
-  $("imageWorkspace").hidden=mask||data;$("maskWorkspace").hidden=!mask;
+  const spreads=toolMode==="spreads";
+  $("spreadWorkspace").hidden=!spreads;$("modeSpreads").setAttribute("aria-pressed",spreads);
+  $("imageWorkspace").hidden=mask||data||spreads;$("maskWorkspace").hidden=!mask;
   $("modeMask").setAttribute("aria-pressed",mask);
-  $("modeDuotone").setAttribute("aria-pressed",!bg&&!mask&&!data&&!photo);$("modeBackground").setAttribute("aria-pressed",bg);
+  $("modeDuotone").setAttribute("aria-pressed",toolMode==="duotone");$("modeBackground").setAttribute("aria-pressed",bg);
   $("modePhoto").setAttribute("aria-pressed",photo);$("photoControls").hidden=!photo;
   $("emptyRamp").hidden=photo;
   $("backgroundControls").hidden=!bg;$("colorControls").hidden=photo||(bg&&!$("backgroundDuotone").checked);
@@ -402,6 +448,7 @@ function syncUI(){
   $("c1t").value=$("c1").value.toUpperCase();$("c2t").value=$("c2").value.toUpperCase();
   drawPresets();
 }
+$("modeSpreads").onclick=()=>{toolMode="spreads";syncUI();};
 $("modePhoto").onclick=()=>{toolMode="photo";syncUI();schedule();};
 $("modeDuotone").onclick=()=>{toolMode="duotone";syncUI();schedule();};
 $("modeData").onclick=()=>{toolMode="data";syncUI();};
@@ -463,7 +510,7 @@ const drop=$("drop");
 ["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("drag");}));
 ["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove("drag");}));
 drop.addEventListener("drop",e=>addFiles(e.dataTransfer.files));
-document.addEventListener("paste",e=>{if(toolMode==="masks"||toolMode==="data")return;const f=[...(e.clipboardData?.files||[])];if(f.length)addFiles(f);});
+document.addEventListener("paste",e=>{if($("imageWorkspace").hidden)return;const f=[...(e.clipboardData?.files||[])];if(f.length)addFiles(f);});
 
 // ---- Export ----
 function setStatus(t){$("status").textContent=t;}

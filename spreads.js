@@ -1,0 +1,191 @@
+(() => {
+  // Page numbers are one-based, as shown in the layout and the source PDF.
+  function pageOrder(count, print) {
+    const rows = [];
+    if (print) {
+      for (let i = 1; i <= count / 2; i += 2) {
+        rows.push([count - i + 1, i], [i + 1, count - i]);
+      }
+    } else {
+      rows.push([1]);
+      for (let i = 2; i < count; i += 2) rows.push([i, i + 1]);
+      rows.push([count]);
+    }
+    return rows;
+  }
+
+  function geometry(page) {
+    const {x, y, width: w, height: h} = page.getCropBox();
+    const angle = (page.getRotation().angle % 360 + 360) % 360;
+    const unit = page.node.lookup(PDFLib.PDFName.of("UserUnit"))?.asNumber() ?? 1;
+    // Translate the visible crop to the origin and bake in the viewer's rotation.
+    const matrix = {
+      0: [1, 0, 0, 1, -x, -y],
+      90: [0, -1, 1, 0, -y, x+w],
+      180: [-1, 0, 0, -1, x+w, y+h],
+      270: [0, 1, -1, 0, y+h, -x]
+    }[angle];
+    return {
+      page, width: unit * (angle % 180 ? h : w), height: unit * (angle % 180 ? w : h),
+      box: {left:x, bottom:y, right:x+w, top:y+h},
+      matrix: matrix.map(v => v * unit)
+    };
+  }
+
+  function validate(pages, print) {
+    const count = pages.length;
+    if (!count) return "This PDF has no pages.";
+    const invalid = pages.findIndex(p => !(p.height > p.width && p.width > 0));
+    if (invalid >= 0) return `Page ${invalid + 1} isn’t portrait. Use vertical pages throughout.`;
+    const divisor = print ? 4 : 2;
+    if (count % divisor) {
+      const missing = divisor - count % divisor;
+      return `${count} pages. ${print ? "Print requires a multiple of 4" : "Digital requires an even count"}. Add ${missing} page${missing === 1 ? "" : "s"} before the back cover.`;
+    }
+    if (print && pages.some(p => Math.abs(p.width-pages[0].width) > .01 || Math.abs(p.height-pages[0].height) > .01))
+      return "For folded printing, use the same size for every page.";
+    return "";
+  }
+
+  async function buildPDF(pages, rows) {
+    const out = await PDFLib.PDFDocument.create();
+    // Batch embedding shares fonts and images. Empty pages still occupy their slot.
+    const ink = pages.filter(p => p.page.node.Contents());
+    const forms = await out.embedPages(ink.map(p => p.page), ink.map(p => p.box), ink.map(p => p.matrix));
+    const byPage = new Map(ink.map((p, i) => [p, forms[i]]));
+    for (const row of rows) {
+      const parts = row.map(n => pages[n-1]);
+      const height = Math.max(...parts.map(p => p.height));
+      const sheet = out.addPage([parts.reduce((sum,p) => sum + p.width, 0), height]);
+      let x = 0;
+      for (const p of parts) {
+        if (byPage.has(p)) sheet.drawPage(byPage.get(p), {x, y:height-p.height});
+        x += p.width;
+      }
+    }
+    return out.save();
+  }
+
+  if (typeof document === "undefined") {
+    module.exports = {pageOrder, geometry, validate, buildPDF};
+    return;
+  }
+  const el = key => document.getElementById("sp" + key);
+  let pages = [], print = false, busy = false, rows = [];
+
+  function sheet(row, count) {
+    const group = document.createElement("span");
+    group.className = "sp-sheet";
+    for (const n of row) {
+      const side = document.createElement("i");
+      side.textContent = n;
+      if (n === 1 || n === count) side.className = "cover";
+      const p = pages[n-1];
+      if (p) side.style.setProperty("--ratio", p.width / p.height);
+      group.append(side);
+    }
+    return group;
+  }
+
+  function status(message, error = false) {
+    el("Status").textContent = message;
+    el("Status").classList.toggle("error", error);
+  }
+
+  function lock(value) {
+    busy = value;
+    for (const id of ["Pick","Clear","Digital","Print","Empty"]) el(id).disabled = busy;
+    el("Export").disabled = busy || !rows.length;
+  }
+
+  function render() {
+    el("Digital").setAttribute("aria-pressed", !print);
+    el("Print").setAttribute("aria-pressed", print);
+    el("Tip").textContent = print
+      ? "Fold at the center. Print double-sided at actual size, one spread per side. For landscape sheets, flip on the short edge. Turn off booklet mode in the printer."
+      : "Keep both covers separate and pair the inside pages in reading order (2–3, 4–5…).";
+    const count = pages.length;
+    const error = count ? validate(pages, print) : "";
+    rows = count && !error ? pageOrder(count, print) : [];
+    el("Clear").hidden = el("Name").hidden = !count;
+    el("Pick").textContent = count ? "Replace PDF" : "Choose PDF";
+    el("Empty").hidden = !!count;
+    el("Layout").hidden = !count;
+    el("Summary").textContent = count ? `${count} source pages` : "";
+    el("Layout").replaceChildren();
+    el("Example").replaceChildren(...pageOrder(4, print).map(row => sheet(row, 4)));
+    if (error) {
+      el("Layout").hidden = true;
+      el("Empty").hidden = false;
+      el("Example").replaceChildren();
+      el("Empty").querySelector("strong").textContent = error;
+      el("Empty").querySelector("span:last-child").textContent = "Drop or choose another PDF";
+    } else if (!count) {
+      el("Empty").querySelector("strong").textContent = "Drop a PDF or click to browse";
+      el("Empty").querySelector("span:last-child").textContent = "Processed locally in your browser";
+    } else {
+      el("Summary").textContent += print ? ` → ${count/4} sheets · ${rows.length} sides` : ` → ${rows.length} PDF pages`;
+      rows.forEach((row, i) => {
+        const figure = document.createElement("figure");
+        const label = document.createElement("figcaption");
+        label.className = "meta";
+        label.textContent = print ? `Sheet ${1+Math.floor(i/2)} · ${i%2 ? "Back" : "Front"}`
+          : i === 0 ? "Front cover" : i === rows.length-1 ? "Back cover" : `Spread ${i}`;
+        figure.append(sheet(row, count), label);
+        el("Layout").append(figure);
+      });
+    }
+    status(error || (count === 2 && !print ? "Only two covers. Add two interior pages for a spread." : ""), !!error);
+    lock(false);
+  }
+
+  async function load(files) {
+    if (busy || !files.length) return;
+    const file = files[0];
+    pages = [];
+    render();
+    if (files.length !== 1) return status("Choose one PDF at a time.", true);
+    lock(true);
+    status("Reading PDF…");
+    try {
+      const doc = await PDFLib.PDFDocument.load(await file.arrayBuffer(), {updateMetadata:false});
+      pages = doc.getPages().map(geometry);
+      el("Name").textContent = file.name;
+      render();
+      if (!pages.length) status("This PDF has no pages.", true);
+    } catch (err) {
+      status(err instanceof PDFLib.EncryptedPDFError ? "Choose a PDF without password protection." : "Couldn’t read this file. Choose a valid PDF.", true);
+    } finally { lock(false); }
+  }
+
+  el("Digital").onclick = () => { print = false; render(); };
+  el("Print").onclick = () => { print = true; render(); };
+  el("Clear").onclick = () => { pages = []; el("Name").textContent = ""; render(); };
+  el("Pick").onclick = el("Empty").onclick = () => el("File").click();
+  el("File").onchange = e => { load([...e.target.files]); e.target.value = ""; };
+  el("Drop").ondragover = e => { e.preventDefault(); el("Drop").classList.add("drag"); };
+  el("Drop").ondragleave = () => el("Drop").classList.remove("drag");
+  el("Drop").ondrop = e => {
+    e.preventDefault();
+    el("Drop").classList.remove("drag");
+    load([...e.dataTransfer.files]);
+  };
+  el("Export").onclick = async () => {
+    lock(true);
+    status("Building PDF…");
+    try {
+      const bytes = await buildPDF(pages, rows);
+      const name = el("Name").textContent.replace(/\.pdf$/i, "") + (print ? " - print booklet.pdf" : " - spreads.pdf");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([bytes], {type:"application/pdf"}));
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      status("PDF ready. Download started.");
+    } catch (err) {
+      console.error(err);
+      status("Couldn’t export. Try saving a new copy of the source PDF.", true);
+    } finally { lock(false); }
+  };
+  render();
+})();
