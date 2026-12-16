@@ -272,6 +272,13 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       <div id="spTip" class="hint"></div>
     </div>
     <div class="group">
+      <div id="spPress" class="group" hidden>
+        <div class="label">Print sheet</div>
+        <label id="spManual" class="hint" hidden>No trim box detected. For pages without crop marks, enter the bleed already included on each edge (mm).
+          <input id="spBleed" type="number" min="0" step="any" value="0">
+        </label>
+        <div id="spDetails" class="hint" aria-live="polite"></div>
+      </div>
       <div class="label">Before you export</div>
       <div class="hint"><b>Digital</b> · Use an even page count.</div>
       <div class="hint"><b>Print</b> · Use a multiple of 4. Each folded sheet holds four pages. Keep all pages the same size.</div>

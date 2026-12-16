@@ -15,3 +15,4 @@
 .sp-sheet i+i{border-left:1px solid var(--line)}
 .sp-sheet i.cover{background:var(--accent);color:var(--accent-fg)}
 @media(max-width:860px){#spDrop{min-height:270px}#spLayout{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}.sp-sheet{height:74px}}
+#spBleed{display:block;margin-top:6px;width:100%;padding:7px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit}

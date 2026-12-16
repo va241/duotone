@@ -15,7 +15,11 @@ Abre **PDF Spreads**, carga un PDF de páginas verticales individuales en orden 
 - **Digital** requiere una cantidad par de páginas. La portada y la contraportada van solas y las interiores se agrupan de dos en dos (2–3, 4–5…). Si las alturas varían, las páginas se alinean arriba.
 - **Print booklet** requiere un múltiplo de cuatro y páginas del mismo tamaño. Ordena las caras para doblar al centro. Para ocho páginas, genera 8–1, 2–7, 6–3 y 4–5. Imprime a tamaño real en papel que admita la doble página, a doble cara y sin volver a activar la opción de folleto. Para hojas apaisadas, gira por el borde corto. Haz una prueba antes de imprimir todo el tiraje.
 
-El total incluye ambas cubiertas. Si faltan páginas, agrégalas al original antes de la contraportada. La herramienta no añade blancos ni marcas de corte. Usa un PDF sin contraseña y aplana los formularios y comentarios que deban verse. Los enlaces interactivos se pierden.
+El total incluye ambas cubiertas. Si faltan páginas, agrégalas al original antes de la contraportada. La herramienta no añade páginas en blanco.
+
+Para imprenta, exporta el original con **TrimBox** (corte) y **BleedBox** (sangría). Print booklet une los cortes al centro, descarta las marcas exteriores al BleedBox y añade marcas de corte y de plegado discontinuas fuera de la sangría. Conserva la sangría común disponible en los bordes exteriores, arriba y abajo. Si solo se define TrimBox, se considera que la sangría llega al CropBox. Sin TrimBox, usa un PDF sin marcas e indica los milímetros de sangría ya incluidos por lado. Con cero se conserva el formato sin marcas. La aplicación no genera arte adicional ni compensa el desplazamiento por grosor del papel. Confirma con la imprenta que acepta pliegos impuestos para plegado central.
+
+Usa un PDF sin contraseña y aplana los formularios y comentarios que deban verse. Los enlaces interactivos se pierden.
 
 La conversión es local. Mantén `spreads.js`, `spreads.css` y `vendor/pdf-lib-1.17.1.min.js` junto al proyecto. Licencia de pdf-lib en `vendor/pdf-lib-LICENSE`.
 

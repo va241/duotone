@@ -14,8 +14,8 @@
     return rows;
   }
 
-  function geometry(page) {
-    const {x, y, width: w, height: h} = page.getCropBox();
+  function geometry(page, {bounds} = {}) {
+    const {x, y, width: w, height: h} = bounds ?? page.getCropBox();
     const angle = (page.getRotation().angle % 360 + 360) % 360;
     const unit = page.node.lookup(PDFLib.PDFName.of("UserUnit"))?.asNumber() ?? 1;
     // Translate the visible crop to the origin and bake in the viewer's rotation.
@@ -47,7 +47,78 @@
     return "";
   }
 
-  async function buildPDF(pages, rows) {
+  // All offsets below are in points, after rotation and UserUnit scaling.
+  function printLayout(source, mm = 0) {
+    if (!Number.isFinite(mm) || mm < 0) throw Error("Enter a non-negative bleed in mm.");
+    const pages = source.map(({page}, i) => {
+      const tagged = page.node.has(PDFLib.PDFName.of("TrimBox"));
+      const crop = page.getCropBox();
+      const bleed = tagged ? page.getBleedBox() : crop;
+      const unit = page.node.lookup(PDFLib.PDFName.of("UserUnit"))?.asNumber() ?? 1;
+      const inset = mm * 72 / 25.4 / unit;
+      const trim = tagged ? page.getTrimBox() : {
+        x:crop.x+inset, y:crop.y+inset, width:crop.width-2*inset, height:crop.height-2*inset
+      };
+      const media = page.getMediaBox();
+      const contains = (a,b) => a.x <= b.x+.01 && a.y <= b.y+.01 &&
+        a.x+a.width >= b.x+b.width-.01 && a.y+a.height >= b.y+b.height-.01;
+      if (trim.width <= 0 || trim.height <= 0 || !contains(media,bleed) || !contains(bleed,trim))
+        throw Error(`Check the trim and bleed on page ${i+1}.`);
+      const p = geometry(page, {bounds:bleed});
+      const [a,b,c,d,e,f] = p.matrix;
+      const corners = [[trim.x,trim.y],[trim.x+trim.width,trim.y+trim.height]];
+      const xs = corners.map(([x,y]) => a*x+c*y+e);
+      const ys = corners.map(([x,y]) => b*x+d*y+f);
+      const left = Math.min(...xs), bottom = Math.min(...ys);
+      return {...p, left, bottom, right:p.width-Math.max(...xs), top:p.height-Math.max(...ys),
+        width:Math.abs(xs[1]-xs[0]), height:Math.abs(ys[1]-ys[0]), tagged};
+    });
+    if (pages.some(p => p.tagged !== pages[0].tagged))
+      throw Error("Only some pages have trim boxes. Export all pages with the same trim settings.");
+    const error = validate(pages, true);
+    if (error) throw Error(error);
+    // Even pages always sit left, odd pages right. Match both sides for duplex alignment.
+    const outer = pages.map((p,i) => i%2 ? p.left : p.right);
+    const side = Math.max(0, Math.min(...outer));
+    const top = Math.max(0, Math.min(...pages.map(p => p.top)));
+    const bottom = Math.max(0, Math.min(...pages.map(p => p.bottom)));
+    const marks = side || top || bottom || pages[0].tagged ? 18 : 0;
+    return {pages, side, top, bottom, marks};
+  }
+
+  function impose(out, parts, byPage, {side, top, bottom, marks}) {
+    const {width:w, height:h} = parts[0];
+    const x = marks+side, y = marks+bottom, fold = x+w;
+    const width = 2*fold, height = y+h+top+marks;
+    const sheet = out.addPage([width,height]);
+    sheet.setTrimBox(x,y,2*w,h);
+    sheet.setBleedBox(marks,marks,width-2*marks,height-2*marks);
+    const {pushGraphicsState, popGraphicsState, rectangle, clip, endPath, cmyk} = PDFLib;
+    parts.forEach((p,i) => {
+      if (!byPage.has(p)) return;
+      // Clip each half at the spine, including the bleed above and below the fold.
+      sheet.pushOperators(pushGraphicsState(), rectangle(i ? fold : marks, marks,
+        w+side, height-2*marks), clip(), endPath());
+      sheet.drawPage(byPage.get(p), {x:x+i*w-p.left, y:y-p.bottom});
+      sheet.pushOperators(popGraphicsState());
+    });
+    if (!marks) return;
+    function line(x1,y1,x2,y2,dashed=false) {
+      sheet.drawLine({start:{x:x1,y:y1}, end:{x:x2,y:y2}, thickness:.5,
+        color:cmyk(0,0,0,1), dashArray:dashed ? [2,2] : []});
+    }
+    for (const pos of [x,fold,width-x]) {
+      line(pos,1,pos,marks-2,pos===fold);
+      line(pos,height-1,pos,height-marks+2,pos===fold);
+    }
+    for (const pos of [y,y+h]) {
+      line(1,pos,marks-2,pos);
+      line(width-1,pos,width-marks+2,pos);
+    }
+  }
+
+  async function buildPDF(pages, rows, layout = null) {
+    if (layout) pages = layout.pages;
     const out = await PDFLib.PDFDocument.create();
     // Batch embedding shares fonts and images. Empty pages still occupy their slot.
     const ink = pages.filter(p => p.page.node.Contents());
@@ -55,6 +126,7 @@
     const byPage = new Map(ink.map((p, i) => [p, forms[i]]));
     for (const row of rows) {
       const parts = row.map(n => pages[n-1]);
+      if (layout) { impose(out, parts, byPage, layout); continue; }
       const height = Math.max(...parts.map(p => p.height));
       const sheet = out.addPage([parts.reduce((sum,p) => sum + p.width, 0), height]);
       let x = 0;
@@ -67,11 +139,11 @@
   }
 
   if (typeof document === "undefined") {
-    module.exports = {pageOrder, geometry, validate, buildPDF};
+    module.exports = {pageOrder, geometry, validate, printLayout, buildPDF};
     return;
   }
   const el = key => document.getElementById("sp" + key);
-  let pages = [], print = false, busy = false, rows = [];
+  let pages = [], print = false, busy = false, rows = [], layout = null;
 
   function sheet(row, count) {
     const group = document.createElement("span");
@@ -80,7 +152,7 @@
       const side = document.createElement("i");
       side.textContent = n;
       if (n === 1 || n === count) side.className = "cover";
-      const p = pages[n-1];
+      const p = (layout?.pages ?? pages)[n-1];
       if (p) side.style.setProperty("--ratio", p.width / p.height);
       group.append(side);
     }
@@ -94,7 +166,7 @@
 
   function lock(value) {
     busy = value;
-    for (const id of ["Pick","Clear","Digital","Print","Empty"]) el(id).disabled = busy;
+    for (const id of ["Pick","Clear","Digital","Print","Empty","Bleed"]) el(id).disabled = busy;
     el("Export").disabled = busy || !rows.length;
   }
 
@@ -105,7 +177,23 @@
       ? "Fold at the center. Print double-sided at actual size, one spread per side. For landscape sheets, flip on the short edge. Turn off booklet mode in the printer."
       : "Keep both covers separate and pair the inside pages in reading order (2–3, 4–5…).";
     const count = pages.length;
-    const error = count ? validate(pages, print) : "";
+    let error = "";
+    layout = null;
+    el("Press").hidden = !print;
+    el("Manual").hidden = !count || pages.some(p => p.page.node.has(PDFLib.PDFName.of("TrimBox")));
+    el("Details").textContent = "Use a PDF with TrimBox and BleedBox. Outer crop marks and dashed fold marks are added outside the bleed.";
+    if (count && print) {
+      try {
+        layout = printLayout(pages, el("Bleed").valueAsNumber);
+        const {side, top, bottom} = layout;
+        const {width, height, tagged} = layout.pages[0];
+        const mm = pt => Number((pt * 25.4 / 72).toFixed(3));
+        const bleed = [side,top,bottom].map(mm);
+        const edges = bleed.every(v => v === bleed[0]) ? bleed[0] + " mm" : bleed.join(" / ") + " mm (outer / top / bottom)";
+        el("Details").textContent = `${tagged ? "PDF trim" : "Trim"} · ${mm(2*width)} × ${mm(height)} mm unfolded. Bleed · ${edges}. ` +
+          (Math.min(...bleed) > 0 ? "Crop and fold marks included. No bleed at the spine." : "Missing outer bleed. Check with your printer before sending.");
+      } catch (err) { error = err.message; }
+    } else if (count) error = validate(pages, false);
     rows = count && !error ? pageOrder(count, print) : [];
     el("Clear").hidden = el("Name").hidden = !count;
     el("Pick").textContent = count ? "Replace PDF" : "Choose PDF";
@@ -143,13 +231,14 @@
     if (busy || !files.length) return;
     const file = files[0];
     pages = [];
+    el("Bleed").value = "0";
     render();
     if (files.length !== 1) return status("Choose one PDF at a time.", true);
     lock(true);
     status("Reading PDF…");
     try {
       const doc = await PDFLib.PDFDocument.load(await file.arrayBuffer(), {updateMetadata:false});
-      pages = doc.getPages().map(geometry);
+      pages = doc.getPages().map(page => geometry(page));
       el("Name").textContent = file.name;
       render();
       if (!pages.length) status("This PDF has no pages.", true);
@@ -158,6 +247,7 @@
     } finally { lock(false); }
   }
 
+  el("Bleed").oninput = render;
   el("Digital").onclick = () => { print = false; render(); };
   el("Print").onclick = () => { print = true; render(); };
   el("Clear").onclick = () => { pages = []; el("Name").textContent = ""; render(); };
@@ -174,7 +264,7 @@
     lock(true);
     status("Building PDF…");
     try {
-      const bytes = await buildPDF(pages, rows);
+      const bytes = await buildPDF(pages, rows, layout);
       const name = el("Name").textContent.replace(/\.pdf$/i, "") + (print ? " - print booklet.pdf" : " - spreads.pdf");
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([bytes], {type:"application/pdf"}));
